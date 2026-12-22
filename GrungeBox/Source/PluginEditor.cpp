@@ -18,21 +18,41 @@ GrungeBoxAudioProcessorEditor::GrungeBoxAudioProcessorEditor(GrungeBoxAudioProce
     };
 
     addAndMakeVisible(savePresetBtn);
+    savePresetBtn.setTooltip("Save the current sound as a user preset");
     savePresetBtn.onClick = [this]
     {
         auto* aw = new juce::AlertWindow("Save Preset", "Enter preset name:", juce::MessageBoxIconType::NoIcon);
         aw->addTextEditor("name", "My Grunge Kit");
         aw->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
         aw->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
-        aw->enterModalState(true, juce::ModalCallbackFunction::create([this, aw](int result)
-        {
-            if (result == 1)
+        aw->enterModalState(true, juce::ModalCallbackFunction::create(
+            [safeThis = juce::Component::SafePointer<GrungeBoxAudioProcessorEditor>(this), aw](int result)
             {
-                processor.presetManager.saveUserPreset(aw->getTextEditorContents("name"));
-                refreshPresetList();
-            }
-            delete aw;
-        }));
+                if (result == 1 && safeThis != nullptr)
+                {
+                    const auto savedName = safeThis->processor.presetManager.saveUserPreset(aw->getTextEditorContents("name"));
+                    safeThis->refreshPresetList(savedName);
+                }
+                delete aw;
+            }));
+    };
+
+    addAndMakeVisible(helpBtn);
+    helpBtn.setTooltip("Quick manual");
+    helpBtn.onClick = [this]
+    {
+        juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::InfoIcon,
+            "GrungeBox - quick manual",
+            "TRIGGER:  click a pad (velocity = click height)\n"
+            "MIDI:     notes C5..G5 in FL Piano Roll (internal 60..67)\n"
+            "CHOKE:    Closed Hat (D#5) mutes Open Hat (E5)\n"
+            "LAYERS:   drop WAV/AIFF on a pad, then Blend: Synth <-> Sample\n"
+            "          (right-click a pad for Load / Clear / Randomize menu)\n"
+            "TONE:     left = Low-Pass, middle = flat, right = High-Pass\n"
+            "MULTI-OUT: gear icon -> VST Wrapper Settings -> Processing\n"
+            "          -> Auto map outputs (Kick / Snare / Hats / Perc & FX)\n"
+            "PRESETS:  5 factory kits + your own via SAVE button",
+            "OK", this);
     };
 
     addAndMakeVisible(oscilloscope);
@@ -95,8 +115,39 @@ GrungeBoxAudioProcessorEditor::GrungeBoxAudioProcessorEditor(GrungeBoxAudioProce
     }
 
     addAndMakeVisible(softClipBtn);
+    softClipBtn.setTooltip("Soft clipper protects the output from digital clipping");
     softClipAttach = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
         processor.apvts, GrungeParams::Master::SoftClip, softClipBtn);
+
+    // Тултипы ручек
+    const char* padKnobTooltips[8] = {
+        "Pitch offset in semitones (-24..+24)",
+        "Decay time of the body / tail",
+        "Attack punch and pitch-sweep amount",
+        "Tone: left = Low-Pass, right = High-Pass",
+        "Per-pad saturation (grunge drive)",
+        "0% = synth body, 100% = loaded sample",
+        "Stereo pan (-100% .. +100%)",
+        "Pad level (-36 .. +6 dB)"
+    };
+    for (int i = 0; i < 8; ++i)
+        padKnobs[static_cast<size_t>(i)].slider.setTooltip(padKnobTooltips[i]);
+
+    const char* masterKnobTooltips[7] = {
+        "Transient shaper: boost attack (+) or soften it (-)",
+        "Transient shaper: boost sustain (+) or cut it (-)",
+        "Analog-style master saturation",
+        "Glue compressor threshold",
+        "Glue compressor ratio",
+        "Glue compressor make-up gain",
+        "Master output level"
+    };
+    for (int i = 0; i < 7; ++i)
+        masterKnobs[static_cast<size_t>(i)].slider.setTooltip(masterKnobTooltips[i]);
+
+    presetBox.setTooltip("Factory & user presets");
+    randomizeBtn.setTooltip("Randomize the selected pad sound");
+    clearSampleBtn.setTooltip("Unload the sample from the selected pad");
 
     selectPad(0);
     startTimerHz(30);
@@ -107,11 +158,25 @@ GrungeBoxAudioProcessorEditor::~GrungeBoxAudioProcessorEditor()
     setLookAndFeel(nullptr);
 }
 
-void GrungeBoxAudioProcessorEditor::refreshPresetList()
+void GrungeBoxAudioProcessorEditor::refreshPresetList(const juce::String& selectName)
 {
     presetBox.clear(juce::dontSendNotification);
     presetBox.addItemList(processor.presetManager.getAllPresetNames(), 1);
-    presetBox.setSelectedItemIndex(0, juce::dontSendNotification);
+
+    int selectIndex = 0;
+    if (selectName.isNotEmpty())
+    {
+        for (int i = 0; i < presetBox.getNumItems(); ++i)
+        {
+            if (presetBox.getItemText(i) == selectName)
+            {
+                selectIndex = i;
+                break;
+            }
+        }
+    }
+
+    presetBox.setSelectedItemIndex(selectIndex, juce::dontSendNotification);
 }
 
 void GrungeBoxAudioProcessorEditor::selectPad(int padIndex)
@@ -155,6 +220,10 @@ void GrungeBoxAudioProcessorEditor::paint(juce::Graphics& g)
     g.setColour(GrungeTheme::NeonOrange);
     g.setFont(juce::Font(juce::FontOptions(10.5f).withStyle("Bold")));
     g.drawText("HYBRID DRUM SYNTH // MULTI-OUT", 16, 40, 220, 16, juce::Justification::centredLeft);
+
+    g.setColour(GrungeTheme::TextMuted);
+    g.setFont(juce::Font(juce::FontOptions(10.0f)));
+    g.drawText("v1.0.0", 188, 18, 56, 16, juce::Justification::centredLeft);
 }
 
 void GrungeBoxAudioProcessorEditor::resized()
@@ -165,9 +234,11 @@ void GrungeBoxAudioProcessorEditor::resized()
     auto topBar = area.removeFromTop(76);
     auto leftTop = topBar.removeFromLeft(250);
     leftTop.removeFromTop(46);
-    presetBox.setBounds(leftTop.removeFromLeft(184));
+    presetBox.setBounds(leftTop.removeFromLeft(150));
     leftTop.removeFromLeft(6);
-    savePresetBtn.setBounds(leftTop);
+    savePresetBtn.setBounds(leftTop.removeFromLeft(58));
+    leftTop.removeFromLeft(4);
+    helpBtn.setBounds(leftTop.removeFromLeft(26));
 
     topBar.removeFromLeft(14);
     oscilloscope.setBounds(topBar);

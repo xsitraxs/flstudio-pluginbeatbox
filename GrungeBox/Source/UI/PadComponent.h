@@ -4,12 +4,15 @@
 #include "../PluginProcessor.h"
 
 class PadComponent : public juce::Component,
-                     public juce::FileDragAndDropTarget
+                     public juce::FileDragAndDropTarget,
+                     public juce::SettableTooltipClient
 {
 public:
     PadComponent(GrungeBoxAudioProcessor& p, int index, std::function<void(int)> onSelectCb)
         : processor(p), padIndex(index), onSelect(std::move(onSelectCb))
     {
+        setTooltip("Click: trigger & select | Drop WAV/AIFF: sample layer | Right-click: pad menu");
+
         muteBtn.setButtonText("M");
         muteBtn.setClickingTogglesState(true);
         addAndMakeVisible(muteBtn);
@@ -74,9 +77,17 @@ public:
     void mouseDown(const juce::MouseEvent& e) override
     {
         if (onSelect) onSelect(padIndex);
-        // Velocity зависит от вертикальной позиции клика
-        const float vel = juce::jlimit(0.25f, 1.0f, 1.0f - (static_cast<float>(e.y) / static_cast<float>(getHeight())) * 0.5f);
-        processor.triggerPadFromUI(padIndex, vel);
+
+        if (e.mods.isLeftButtonDown())
+        {
+            // Velocity зависит от вертикальной позиции клика
+            const float vel = juce::jlimit(0.25f, 1.0f, 1.0f - (static_cast<float>(e.y) / static_cast<float>(getHeight())) * 0.5f);
+            processor.triggerPadFromUI(padIndex, vel);
+        }
+        else
+        {
+            showPadMenu();
+        }
     }
 
     bool isInterestedInFileDrag(const juce::StringArray& files) override
@@ -102,6 +113,61 @@ public:
         repaint();
     }
 
+    void showPadMenu()
+    {
+        const auto& meta = GrungeParams::Pads[static_cast<size_t>(padIndex)];
+
+        juce::PopupMenu m;
+        m.addItem(1, "Load Sample...");
+        m.addItem(2, "Clear Sample", processor.getSampleName(padIndex).isNotEmpty());
+        m.addItem(3, "Randomize Sound");
+        m.addSeparator();
+        m.addItem(4, juce::String("MIDI note: ") + meta.noteLabel, false);
+
+        juce::Component::SafePointer<PadComponent> safeThis(this);
+        m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this),
+                        [safeThis](int result) { if (safeThis != nullptr) safeThis->handleMenuResult(result); });
+    }
+
+    void handleMenuResult(int result)
+    {
+        switch (result)
+        {
+            case 1:
+            {
+                fileChooser = std::make_unique<juce::FileChooser>(
+                    "Load sample for " + juce::String(GrungeParams::Pads[static_cast<size_t>(padIndex)].name),
+                    juce::File(), "*.wav;*.aif;*.aiff;*.flac");
+
+                juce::Component::SafePointer<PadComponent> safeThis(this);
+                fileChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                    [safeThis](const juce::FileChooser& fc)
+                    {
+                        if (safeThis == nullptr) return;
+                        const auto f = fc.getResult();
+                        if (f.existsAsFile())
+                        {
+                            safeThis->processor.loadSampleForPad(safeThis->padIndex, f);
+                            if (safeThis->onSelect) safeThis->onSelect(safeThis->padIndex);
+                            safeThis->processor.triggerPadFromUI(safeThis->padIndex, 0.9f);
+                            safeThis->repaint();
+                        }
+                    });
+                break;
+            }
+            case 2:
+                processor.clearSampleForPad(padIndex);
+                repaint();
+                break;
+            case 3:
+                processor.randomizePad(padIndex);
+                processor.triggerPadFromUI(padIndex, 0.9f);
+                break;
+            default:
+                break;
+        }
+    }
+
 private:
     GrungeBoxAudioProcessor& processor;
     int padIndex;
@@ -111,4 +177,5 @@ private:
 
     juce::TextButton muteBtn, soloBtn;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> muteAttach, soloAttach;
+    std::unique_ptr<juce::FileChooser> fileChooser;
 };

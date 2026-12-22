@@ -48,15 +48,18 @@ public:
         }
     }
 
-    void saveUserPreset(const juce::String& name)
+    juce::String saveUserPreset(const juce::String& name)
     {
-        if (name.trim().isEmpty()) return;
+        if (name.trim().isEmpty()) return {};
         auto state = apvts.copyState();
         if (auto xml = state.createXml())
         {
-            auto file = presetDir.getChildFile(juce::File::createLegalFileName(name) + ".xml");
+            const auto legalName = juce::File::createLegalFileName(name);
+            auto file = presetDir.getChildFile(legalName + ".xml");
             xml->writeTo(file);
+            return "User: " + legalName;
         }
+        return {};
     }
 
 private:
@@ -77,11 +80,14 @@ private:
             setParam(GrungeParams::padParamId(i, "punch"), m.defaultPunch);
             setParam(GrungeParams::padParamId(i, "tone"), m.defaultTone);
             setParam(GrungeParams::padParamId(i, "drive"), m.defaultDrive);
+            setParam(GrungeParams::padParamId(i, "blend"), 0.0f);
             setParam(GrungeParams::padParamId(i, "pan"), 0.0f);
             setParam(GrungeParams::padParamId(i, "volume"), 0.0f);
             setParam(GrungeParams::padParamId(i, "mute"), 0.0f);
             setParam(GrungeParams::padParamId(i, "solo"), 0.0f);
         }
+        setParam(GrungeParams::Master::SoftClip, 1.0f);
+        setParam(GrungeParams::Master::OutputGain, 0.0f);
 
         using namespace GrungeParams;
         switch (idx)

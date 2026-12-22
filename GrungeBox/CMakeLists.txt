@@ -65,3 +65,8 @@ target_link_libraries(GrungeBox
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags
 )
+
+if (MSVC)
+    # /utf-8 - исходники в UTF-8 (кириллические комментарии), /MP - параллельная компиляция
+    target_compile_options(GrungeBox PRIVATE /utf-8 /MP)
+endif ()

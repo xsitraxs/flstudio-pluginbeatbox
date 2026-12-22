@@ -18,7 +18,7 @@ public:
 private:
     void timerCallback() override;
     void selectPad(int padIndex);
-    void refreshPresetList();
+    void refreshPresetList(const juce::String& selectName = {});
 
     struct KnobWithLabel
     {
@@ -49,10 +49,12 @@ private:
 
     GrungeBoxAudioProcessor& processor;
     GrungeLookAndFeel lnf;
+    juce::TooltipWindow tooltipWindow { this, 500 };
 
     // Верхняя панель
     juce::ComboBox presetBox;
     juce::TextButton savePresetBtn { "SAVE" };
+    juce::TextButton helpBtn { "?" };
     OscilloscopeComponent oscilloscope;
     StereoLevelMeter levelMeter;
 
