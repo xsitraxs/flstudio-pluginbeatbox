@@ -33,11 +33,15 @@ jobs:
 
       - name: Configure (VS x64)
         shell: pwsh
-        run: cmake -S GrungeBox -B build -G "$env:CMAKE_GEN" -A x64 -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+        run: |
+          cmake -S GrungeBox -B build -G "$env:CMAKE_GEN" -A x64 -DCMAKE_POLICY_VERSION_MINIMUM=3.5 2>&1 | Tee-Object configure-output.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build VST3 + Standalone
         shell: pwsh
-        run: cmake --build build --config Release --target GrungeBox_VST3 GrungeBox_Standalone --parallel
+        run: |
+          cmake --build build --config Release --target GrungeBox_VST3 GrungeBox_Standalone --parallel 2>&1 | Tee-Object build-output.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Package
         shell: pwsh
@@ -70,3 +74,27 @@ jobs:
           name: GrungeBox-win64
           path: GrungeBox-win64.zip
           if-no-files-found: error
+
+      - name: Push debug log on failure
+        if: failure()
+        shell: pwsh
+        run: |
+          $out = "ci-debug-log.txt"
+          "=== cmake version ===" | Out-File $out
+          cmake --version 2>&1 | Out-File -Append $out
+          "=== generator: $env:CMAKE_GEN ===" | Out-File -Append $out
+          "=== cmake --help (VS lines) ===" | Out-File -Append $out
+          (cmake --help | Out-String) -split "`n" | Where-Object { $_ -match "Visual Studio" } | Out-File -Append $out
+          foreach ($f in @("configure-output.txt", "build-output.txt", "build/CMakeFiles/CMakeConfigureLog.yaml", "build/CMakeFiles/CMakeError.log", "build/CMakeCache.txt")) {
+            if (Test-Path $f) {
+              "=== $f (tail) ===" | Out-File -Append $out
+              Get-Content $f -Tail 120 | Out-File -Append $out
+            } else {
+              "=== $f MISSING ===" | Out-File -Append $out
+            }
+          }
+          git config user.email "ci@grungebox"
+          git config user.name "GrungeBox CI"
+          git add $out
+          git commit -m "CI debug log (auto)" 2>&1 | Out-Null
+          git push origin "HEAD:$env:GITHUB_REF_NAME" 2>&1
