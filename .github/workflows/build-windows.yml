@@ -4,6 +4,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: windows-latest
@@ -11,10 +14,29 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Configure (VS 2022 x64)
-        run: cmake -S GrungeBox -B build -G "Visual Studio 17 2022" -A x64
+      - name: Detect toolchain
+        shell: pwsh
+        run: |
+          cmake --version
+          $help = (cmake --help | Out-String)
+          $gen = $null
+          foreach ($candidate in @("Visual Studio 17 2022", "Visual Studio 18 2026", "Visual Studio 16 2019")) {
+            if ($help.Contains($candidate)) { $gen = $candidate; break }
+          }
+          if (-not $gen) {
+            $m = [regex]::Matches($help, "Visual Studio \d+ \d{4}")
+            if ($m.Count -gt 0) { $gen = $m[$m.Count - 1].Value }
+          }
+          if (-not $gen) { Write-Host "No Visual Studio generator found"; exit 1 }
+          Write-Host "Using generator: $gen"
+          "CMAKE_GEN=$gen" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Configure (VS x64)
+        shell: pwsh
+        run: cmake -S GrungeBox -B build -G "$env:CMAKE_GEN" -A x64 -DCMAKE_POLICY_VERSION_MINIMUM=3.5
 
       - name: Build VST3 + Standalone
+        shell: pwsh
         run: cmake --build build --config Release --target GrungeBox_VST3 GrungeBox_Standalone --parallel
 
       - name: Package
@@ -25,9 +47,22 @@ jobs:
           Copy-Item "build/GrungeBox_artefacts/Release/Standalone/GrungeBox.exe" stage/
           Copy-Item "scripts/install.ps1" stage/
           Copy-Item "README.md" stage/
-          Compress-Archive -Path stage/* -DestinationPath GrungeBox-win64.zip
-          Write-Host "Package ready:"
-          Get-ChildItem stage
+          Compress-Archive -Path stage/* -DestinationPath GrungeBox-win64.zip -Force
+          if (-not (Test-Path "GrungeBox-win64.zip")) { Write-Host "zip missing"; exit 1 }
+
+      - name: Publish release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $notes = "GrungeBox VST3 for Windows x64. Unzip, run install.ps1 (no admin needed), scan plugins in FL Studio, then gear icon -> VST Wrapper Settings -> Processing -> Auto map outputs. Full guide in README.md."
+          gh release view v1.0.0 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create v1.0.0 GrungeBox-win64.zip --target $env:GITHUB_SHA --title "GrungeBox v1.0.0 - Windows VST3" --notes $notes
+          } else {
+            gh release upload v1.0.0 GrungeBox-win64.zip --clobber
+          }
+          if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
