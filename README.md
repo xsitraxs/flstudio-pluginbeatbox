@@ -5,12 +5,22 @@
 ## Быстрый старт (FL Studio, 3 шага)
 
 1. **Скачайте** `GrungeBox-win64.zip` из [Releases](../../releases) и распакуйте.
-2. **Установите**: запустите `install.ps1` (ПКМ → «Выполнить с помощью PowerShell»). Админ-права **не нужны** — плагин ставится в пользовательскую папку VST3 (`%LOCALAPPDATA%\Programs\Common Files\VST3`). Нужна установка «для всех» — запустите от имени администратора с ключом `-SystemWide`.
+2. **Установите**: двойной клик по `install.bat`. Админ-права **не нужны** — плагин ставится в пользовательскую папку VST3 (`%LOCALAPPDATA%\Programs\Common Files\VST3`). Нужна установка «для всех» — запустите от имени администратора с ключом `-SystemWide`.
 3. **В FL Studio**: `Options → Manage Plugins → Find installed plugins`, добавьте **GrungeBox** (Synth) на канал микшера, затем в окне плагина: шестерёнка → **VST Wrapper Settings → Processing → Auto map outputs**.
 
 Готово! Ноты **C5–G5** в Piano Roll (MIDI 60–67) запускают 8 пэдов, velocity и choke-группа (`D#5` глушит `E5`) работают. Кнопка **?** в плагине открывает короткую справку, все ручки имеют тултипы, правый клик по пэду — меню загрузки/очистки сэмпла и рандомизации.
 
 > Внутри zip также лежит `GrungeBox.exe` — standalone-версия для быстрого знакомства с китом вне DAW.
+
+### Если Windows блокирует запуск установки
+
+* **«Загрузка скриптов запрещена системной политикой выполнения скриптов»** — вы запустили `install.ps1` напрямую. Используйте `install.bat` (он сам обходит политику) или выполните в консоли из папки с распакованным архивом:
+  ```powershell
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
+  ```
+* **«Защита Windows запретила запуск» / SmartScreen** — нажмите «Дополнительные сведения» → «Выполнить всё равно». Файл можно проверить по хешу из описания релиза.
+* **Файлы помечены как скачанные из интернета (Mark of the Web)** — `install.bat` снимает блокировку сам; вручную: `Unblock-File .\install.ps1`.
+* **Bypass не помогает** — политика задана администратором домена (AllSigned/RemoteSigned): обратитесь к админу или соберите из исходников (`scripts\build.bat`).
 
 ## Структура папок проекта
 
@@ -55,7 +65,7 @@ GrungeBox/
 powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 ```
 
-Скрипт соберёт `GrungeBox.vst3` + standalone и сразу установит плагин в FL Studio. Либо вручную:
+Либо просто двойной клик по `scripts\build.bat`. Скрипт соберёт `GrungeBox.vst3` + standalone и сразу установит плагин в FL Studio. Либо вручную:
 
 ```powershell
 cmake -S GrungeBox -B build -G "Visual Studio 17 2022" -A x64
@@ -75,7 +85,7 @@ cmake --build build --config Release --target GrungeBox_VST3
 
 ## Установка и настройка Multi-Out в FL Studio
 
-1. **Скопируйте `.vst3`** (или воспользуйтесь `scripts/install.ps1`):
+1. **Скопируйте `.vst3`** (или воспользуйтесь `install.bat`):
 * **Windows**: `C:\Program Files\Common Files\VST3\GrungeBox.vst3` (или `%LOCALAPPDATA%\Programs\Common Files\VST3` без админ-прав)
 * **macOS**: `/Library/Audio/Plug-Ins/VST3/GrungeBox.vst3`
 
