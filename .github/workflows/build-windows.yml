@@ -12,7 +12,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (pinned by commit SHA)
 
       - name: Configure (x64)
         shell: pwsh
@@ -43,17 +43,21 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $notes = "GrungeBox VST3 for Windows x64. Unzip, run install.ps1 (no admin needed), scan plugins in FL Studio, then gear icon -> VST Wrapper Settings -> Processing -> Auto map outputs. Full guide in README.md."
+          $hash = (Get-FileHash GrungeBox-win64.zip -Algorithm SHA256).Hash.ToLower()
+          "$hash  GrungeBox-win64.zip" | Out-File -FilePath GrungeBox-win64.zip.sha256 -Encoding ascii
+          Write-Host "SHA256: $hash"
+          $notes = "GrungeBox VST3 for Windows x64. Unzip, run install.ps1 (no admin needed), scan plugins in FL Studio, then gear icon -> VST Wrapper Settings -> Processing -> Auto map outputs. Full guide in README.md. Verify download: certutil -hashfile GrungeBox-win64.zip SHA256 (must match $hash)."
           gh release view v1.0.0 2>$null
           if ($LASTEXITCODE -ne 0) {
-            gh release create v1.0.0 GrungeBox-win64.zip --target $env:GITHUB_SHA --title "GrungeBox v1.0.0 - Windows VST3" --notes $notes
+            gh release create v1.0.0 GrungeBox-win64.zip GrungeBox-win64.zip.sha256 --target $env:GITHUB_SHA --title "GrungeBox v1.0.0 - Windows VST3" --notes $notes
           } else {
-            gh release upload v1.0.0 GrungeBox-win64.zip --clobber
+            gh release upload v1.0.0 GrungeBox-win64.zip GrungeBox-win64.zip.sha256 --clobber
+            gh release edit v1.0.0 --notes $notes
           }
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2 (pinned by commit SHA)
         with:
           name: GrungeBox-win64
           path: GrungeBox-win64.zip

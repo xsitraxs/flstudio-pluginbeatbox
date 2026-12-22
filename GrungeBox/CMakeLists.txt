@@ -7,11 +7,12 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 include(FetchContent)
 
+# JUCE 8.0.4 (release tarball, pinned by SHA256 - защита supply chain:
+# содержимое проверяется по хешу, подмена архива невозможна без сбоя сборки)
 FetchContent_Declare(
     JUCE
-    GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
-    GIT_TAG 8.0.4
-    GIT_SHALLOW TRUE
+    URL https://github.com/juce-framework/JUCE/archive/refs/tags/8.0.4.tar.gz
+    URL_HASH SHA256=0effe9823a6fd8a4f98e5c08be7d308350e417b2d15dcf34011e778fefbbf005
 )
 FetchContent_MakeAvailable(JUCE)
 

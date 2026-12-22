@@ -3,6 +3,12 @@
     GrungeBox - installer for FL Studio.
     Copies GrungeBox.vst3 to the VST3 folder and prints the FL Studio setup steps.
 
+    Safety notes:
+      - works WITHOUT admin rights by default (per-user VST3 folder)
+      - all file operations use -LiteralPath (no wildcard expansion)
+      - deletes only the previous GrungeBox.vst3 folder at the exact target path
+      - verifies the bundle looks like a real VST3 before copying
+
     Usage:
         powershell -ExecutionPolicy Bypass -File install.ps1              # per-user install (no admin needed)
         powershell -ExecutionPolicy Bypass -File install.ps1 -SystemWide  # C:\Program Files\Common Files\VST3 (admin)
@@ -24,13 +30,24 @@ function Find-Bundle {
         (Join-Path $repo "GrungeBox.vst3"),
         (Join-Path $repo "build\GrungeBox_artefacts\Release\VST3\GrungeBox.vst3"),
         (Join-Path $repo "GrungeBox\build\GrungeBox_artefacts\Release\VST3\GrungeBox.vst3")
-    ) | Where-Object { $_ -and (Test-Path $_) }
-    return $candidates | Select-Object -First 1
+    )
+    foreach ($c in $candidates) {
+        if ($c -and (Test-Path -LiteralPath $c)) { return $c }
+    }
+    return $null
+}
+
+# A real VST3 bundle is a folder containing the plugin binary (GrungeBox.vst3 DLL inside Contents\...)
+function Test-Bundle([string]$path) {
+    if (-not (Test-Path -LiteralPath $path -PathType Container)) { return $false }
+    $binaries = @(Get-ChildItem -LiteralPath $path -Recurse -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.Extension -in @(".vst3", ".dll") })
+    return ($binaries.Count -gt 0)
 }
 
 $bundle = Find-Bundle
-if (-not $bundle) {
-    Write-Host "[!] GrungeBox.vst3 not found." -ForegroundColor Red
+if (-not $bundle -or -not (Test-Bundle $bundle)) {
+    Write-Host "[!] GrungeBox.vst3 not found (or the folder is not a valid VST3 bundle)." -ForegroundColor Red
     Write-Host "    Build it first:  powershell -ExecutionPolicy Bypass -File scripts\build.ps1"
     Write-Host "    Or download GrungeBox-win64.zip from GitHub Releases and unpack it next to this script."
     exit 1
@@ -54,8 +71,18 @@ if ($SystemWide) {
 
 New-Item -ItemType Directory -Force -Path $dest | Out-Null
 $target = Join-Path $dest "GrungeBox.vst3"
-if (Test-Path $target) { Remove-Item -Recurse -Force $target }
-Copy-Item -Recurse -Force $bundle $target
+
+# Replace the previous install: only a folder at the exact target path is ever removed.
+if (Test-Path -LiteralPath $target) {
+    $old = Get-Item -LiteralPath $target
+    if (-not $old.PSIsContainer) {
+        Write-Host "[!] Unexpected file at $target - remove it manually, then re-run." -ForegroundColor Red
+        exit 1
+    }
+    Remove-Item -LiteralPath $target -Recurse -Force
+}
+
+Copy-Item -LiteralPath $bundle -Destination $target -Recurse -Force
 
 Write-Host ""
 Write-Host "[OK] GrungeBox installed: $target" -ForegroundColor Green
